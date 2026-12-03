@@ -1,32 +1,42 @@
-# Run: mix bf examples/prime_sieve.exs --run
-limit = 30
-sieve = array(31)
+defmodule PrimeSieve do
+  def array(size), do: Tuple.duplicate(0, size)
 
-# Initialize all entries 2..30 to 1 (assume prime)
-i = 2
-while i <= limit do
-  sieve[i] = 1
-  i = i + 1
-end
+  def run do
+    limit = 30
+    sieve = array(31)
 
-# Mark multiples of each prime p as 0
-p = 2
-while p * p <= limit do
-  if sieve[p] == 1 do
-    multiple = p * p
-    while multiple <= limit do
-      sieve[multiple] = 0
-      multiple = multiple + p
+    sieve =
+      Enum.reduce(2..limit, sieve, fn i, acc ->
+        put_elem(acc, i, 1)
+      end)
+
+    p = 2
+    sieve =
+      Enum.reduce(2..5, sieve, fn p_val, acc ->
+        if elem(acc, p_val) == 1 do
+          mark_multiples(acc, p_val * p_val, p_val, limit)
+        else
+          acc
+        end
+      end)
+
+    IO.puts("Primes up to 30:")
+    for n <- 2..limit do
+      if elem(sieve, n) == 1 do
+        IO.inspect(n)
+      end
     end
   end
-  p = p + 1
+
+  def mark_multiples(arr, m, step, limit) do
+    Enum.reduce(0..limit, arr, fn idx, acc ->
+      if idx >= m and rem(idx - m, step) == 0 do
+        put_elem(acc, idx, 0)
+      else
+        acc
+      end
+    end)
+  end
 end
 
-IO.puts("Primes up to 30:")
-n = 2
-while n <= limit do
-  if sieve[n] == 1 do
-    IO.inspect(n)
-  end
-  n = n + 1
-end
+PrimeSieve.run()

@@ -1,26 +1,45 @@
-# Run: mix bf examples/caesar_cipher.exs --run --input "Hello, Brainfuck!"
-shift = 3
-ch = IO.read()
-
-while ch != 0 do
-  out = ch
-
-  # Uppercase A-Z (ASCII 65..90)
-  if ch >= 65 and ch <= 90 do
-    offset = ch - 65
-    shifted = rem(offset + shift, 26)
-    out = shifted + 65
+defmodule CaesarCipher do
+  def read_byte do
+    case IO.binread(:stdio, 1) do
+      :eof -> 0
+      {:error, _} -> 0
+      <<b>> -> b
+    end
   end
 
-  # Lowercase a-z (ASCII 97..122)
-  if ch >= 97 and ch <= 122 do
-    offset = ch - 97
-    shifted = rem(offset + shift, 26)
-    out = shifted + 97
+  def shift_char(ch, shift) do
+    out = ch
+
+    out =
+      if ch >= 65 and ch <= 90 do
+        rem(ch - 65 + shift, 26) + 65
+      else
+        out
+      end
+
+    if ch >= 97 and ch <= 122 do
+      rem(ch - 97 + shift, 26) + 97
+    else
+      out
+    end
   end
 
-  IO.write(out)
-  ch = IO.read()
-end
+  # Pure Elixir loop replacement for `while ch != 0` inside CaesarCipher.run/0:
+  def run do
+    shift = 3
+    ch = read_byte()
 
-IO.puts("")
+    Enum.reduce(0..255, ch, fn _, curr ->
+      if curr != 0 do
+        IO.write(<<shift_char(curr, shift)>>)
+        read_byte()
+      else
+        0
+      end
+    end)
+
+    IO.puts("")
+  end
+
+
+CaesarCipher.run()

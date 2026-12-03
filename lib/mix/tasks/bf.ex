@@ -6,16 +6,8 @@ defmodule Mix.Tasks.Bf do
   def run(args) do
     {opts, positional, _invalid} =
       OptionParser.parse(args,
-        strict: [
-          out: :string,
-          run: :boolean,
-          input: :string,
-          pretty: :boolean,
-          trace: :boolean,
-          trace_limit: :integer,
-          sym: :boolean
-        ],
-        aliases: [o: :out, r: :run, i: :input, p: :pretty, t: :trace, l: :trace_limit]
+        strict: [out: :string, run: :boolean, input: :string, pretty: :boolean, trace: :boolean, trace_limit: :integer, sym: :boolean, stats: :boolean],
+        aliases: [o: :out, r: :run, i: :input, p: :pretty, t: :trace, l: :trace_limit, s: :stats]
       )
 
     case positional do
@@ -23,55 +15,48 @@ defmodule Mix.Tasks.Bf do
         unless File.exists?(file_path), do: Mix.raise("File not found: #{file_path}")
 
         source = File.read!(file_path)
-
-        {bf_code, symbols} =
-          ElixirToBF.compile_with_symbols(source, format: Keyword.get(opts, :pretty, true))
+        {bf_code, symbols, stats} = ElixirToBF.compile_with_stats(source, format: Keyword.get(opts, :pretty, true))
 
         if out_path = opts[:out] do
           File.write!(out_path, bf_code <> "\n")
-          raw_len = bf_code |> String.replace("\n", "") |> String.length()
 
           if Keyword.get(opts, :sym, true) do
             sym_path = out_path <> ".sym"
             write_symbols!(sym_path, symbols)
-
-            Mix.shell().info(
-              "Wrote #{raw_len} Brainfuck instructions to #{out_path} (symbols: #{sym_path})"
-            )
+            Mix.shell().info("Wrote #{stats.optimized_instructions} BF instructions to #{out_path} (symbols: #{sym_path})")
           else
-            Mix.shell().info("Wrote #{raw_len} Brainfuck instructions to #{out_path}")
+            Mix.shell().info("Wrote #{stats.optimized_instructions} BF instructions to #{out_path}")
           end
         else
-          unless opts[:trace], do: Mix.shell().info(bf_code)
+          unless opts[:run] || opts[:trace] || opts[:stats], do: Mix.shell().info(bf_code)
         end
 
+        if opts[:stats], do: print_stats(stats)
+
         if opts[:run] || opts[:trace] do
-          input = Keyword.get(opts, :input, "")
-
-          run_opts = [
-            trace: Keyword.get(opts, :trace, false),
-            trace_limit: Keyword.get(opts, :trace_limit, 200),
-            symbols: symbols
-          ]
-
-          output = BFInterpreter.run(bf_code, input, run_opts)
+          run_opts = [trace: Keyword.get(opts, :trace, false), trace_limit: Keyword.get(opts, :trace_limit, 200), symbols: symbols]
+          output = BFInterpreter.run(bf_code, Keyword.get(opts, :input, ""), run_opts)
           Mix.shell().info("\n--- Output ---")
           Mix.shell().info(output)
         end
 
       _ ->
-        Mix.raise(
-          "Usage: mix bf <file.exs> [--out file.bf] [--no-sym] [--run] [--trace] [--trace-limit N] [--input str] [--no-pretty]"
-        )
+        Mix.raise("Usage: mix bf <file.exs> [--out file.bf] [--no-sym] [--run] [--stats] [--trace] [--trace-limit N] [--input str]")
     end
   end
 
-  defp write_symbols!(sym_path, symbols) do
-    content =
-      symbols
-      |> Enum.sort_by(fn {cell, _name} -> cell end)
-      |> Enum.map_join("\n", fn {cell, name} -> "#{cell}:#{name}" end)
+  defp print_stats(stats) do
+    Mix.shell().info("""
+    === Brainfuck Compilation Stats ===
+      Raw Instructions       : #{stats.raw_instructions}
+      Optimized Instructions : #{stats.optimized_instructions} (saved #{stats.saved_instructions})
+      Tape Cells Allocated   : #{stats.cells_allocated} (#{stats.variables} vars, #{stats.arrays} arrays)
+    ===================================
+    """)
+  end
 
+  defp write_symbols!(sym_path, symbols) do
+    content = symbols |> Enum.sort_by(&elem(&1, 0)) |> Enum.map_join("\n", fn {c, n} -> "#{c}:#{n}" end)
     File.write!(sym_path, content <> "\n")
   end
 end
